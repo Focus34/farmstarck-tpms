@@ -21,6 +21,7 @@ export interface Profile {
   name: string;
   role: string;
   permission: Permission;
+  is_active: boolean;
   created_at: string;
 }
 
