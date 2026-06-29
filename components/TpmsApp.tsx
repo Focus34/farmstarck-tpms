@@ -213,7 +213,8 @@ function DashboardView({ users, reports, blockers, currentUser, setView }: {
                   <div style={{ fontSize: 11, color: T.mut }}>{u.role}</div>
                 </div>
                 {hasBlocker && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 12, background: T.rpl, color: T.red }}>Blocker</span>}
-                {!editable && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 12, background: T.srf, color: T.mut, border: `1px solid ${T.bdr}` }}>View only</span>}
+                {!u.is_active && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 12, background: T.srf, color: T.mut, border: `1px solid ${T.bdr}` }}>Deactivated</span>}
+                {u.is_active && !editable && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 12, background: T.srf, color: T.mut, border: `1px solid ${T.bdr}` }}>View only</span>}
               </div>
               <div style={{ padding: "0 14px 14px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: T.mut, marginBottom: 4 }}>
@@ -225,7 +226,7 @@ function DashboardView({ users, reports, blockers, currentUser, setView }: {
                 </div>
                 <div style={{ fontSize: 11, color: T.mut, marginTop: 6 }}>{rptCount} report{rptCount !== 1 ? "s" : ""}</div>
               </div>
-              {editable && (
+              {editable && u.is_active && (
                 <div style={{ borderTop: `1px solid ${T.bdr}`, padding: 10, display: "flex", gap: 6 }}>
                   <button onClick={() => setView("monthly")} style={{ flex: 1, padding: "6px 0", borderRadius: 6, border: "none", background: `linear-gradient(135deg, ${T.gm}, ${T.gd})`, color: T.wht, fontWeight: 700, fontSize: 11, cursor: "pointer" }}>+ Monthly</button>
                   <button onClick={() => setView("weekly")} style={{ flex: 1, padding: "6px 0", borderRadius: 6, border: `1px solid ${T.bdr}`, background: T.wht, color: T.slt, fontWeight: 700, fontSize: 11, cursor: "pointer" }}>+ Weekly</button>
@@ -249,7 +250,7 @@ function ReportListView({ type, users, reports, currentUser, supabase, reload, l
   const [targetUserId, setTargetUserId] = useState(currentUser.id);
   const [editingReport, setEditingReport] = useState<Report | null>(null);
 
-  const editableUsers = users.filter((u) => canEditMember(currentUser, u.id));
+  const editableUsers = users.filter((u) => canEditMember(currentUser, u.id) && u.is_active);
   const filteredReports = reports.filter((r) => r.type === type);
 
   async function handleSubmitReport(reportInput: {
@@ -753,6 +754,22 @@ function AdminView({ users, currentUser, supabase, reload, logAction, showToast 
     showToast(`Updated ${targetUser.name}.`);
   }
 
+  async function toggleActive(userId: string) {
+    const targetUser = users.find((u) => u.id === userId)!;
+    const nextActive = !targetUser.is_active;
+    if (nextActive === false) {
+      const confirmed = window.confirm(
+        `Deactivate ${targetUser.name}? They will be signed out and won't be able to log in again until reactivated. Their past reports stay intact and visible.`
+      );
+      if (!confirmed) return;
+    }
+    const { error } = await supabase.from("profiles").update({ is_active: nextActive }).eq("id", userId);
+    if (error) { showToast("Failed: " + error.message, "err"); return; }
+    await logAction(`${nextActive ? "Reactivated" : "Deactivated"} ${targetUser.name}`, targetUser.name);
+    await reload();
+    showToast(`${targetUser.name} ${nextActive ? "reactivated" : "deactivated"}.`);
+  }
+
   return (
     <div>
       <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 16 }}>Admin — Team & Permissions</div>
@@ -781,7 +798,7 @@ function AdminView({ users, currentUser, supabase, reload, logAction, showToast 
         <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
           <thead>
             <tr style={{ background: T.gd, color: T.wht }}>
-              {["Name", "Email", "Role", "Permission", "Status"].map((h) => (
+              {["Name", "Email", "Role", "Permission", "Status", "Actions"].map((h) => (
                 <th key={h} style={{ padding: "10px 12px", textAlign: "left", fontSize: 11 }}>{h}</th>
               ))}
             </tr>
@@ -805,7 +822,27 @@ function AdminView({ users, currentUser, supabase, reload, logAction, showToast 
                   </select>
                 </td>
                 <td style={{ padding: "10px 12px" }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: T.gl, color: T.gd }}>Active</span>
+                  {u.is_active ? (
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: T.gl, color: T.gd }}>Active</span>
+                  ) : (
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: T.rpl, color: T.red }}>Deactivated</span>
+                  )}
+                </td>
+                <td style={{ padding: "10px 12px" }}>
+                  {u.id === currentUser.id ? (
+                    <span style={{ fontSize: 11, color: T.mut }}>—</span>
+                  ) : (
+                    <button
+                      onClick={() => toggleActive(u.id)}
+                      style={{
+                        padding: "5px 10px", borderRadius: 6, border: "none", fontSize: 11, fontWeight: 700, cursor: "pointer",
+                        background: u.is_active ? T.rpl : T.gl,
+                        color: u.is_active ? T.red : T.gd,
+                      }}
+                    >
+                      {u.is_active ? "Deactivate" : "Reactivate"}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
