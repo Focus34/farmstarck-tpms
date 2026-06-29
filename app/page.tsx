@@ -20,5 +20,10 @@ export default async function Home() {
     redirect("/login?error=no_profile");
   }
 
+  if (!profile.is_active) {
+    await supabase.auth.signOut();
+    redirect("/login?error=deactivated");
+  }
+
   return <TpmsApp currentUser={profile} />;
 }
