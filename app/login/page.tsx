@@ -1,13 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-export default function LoginPage() {
+const ERROR_MESSAGES: Record<string, string> = {
+  deactivated: "Your account has been deactivated. Contact your Super Admin (CEO) if you believe this is a mistake.",
+  no_profile: "We couldn't find your profile. Ask your Super Admin to add you first.",
+  auth_failed: "That sign-in link didn't work. Request a new one below.",
+};
+
+function LoginForm() {
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const errCode = searchParams.get("error");
+    if (errCode) {
+      setError(ERROR_MESSAGES[errCode] || "Something went wrong. Please try again.");
+    }
+  }, [searchParams]);
 
   async function handleSendLink() {
     setError(null);
@@ -156,5 +171,13 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
   );
 }
